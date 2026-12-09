@@ -1,6 +1,7 @@
 ---
 name: "repo-baseline"
-description: "Deja repos, sitios o software nuevos con su documentación mínima adaptada al proyecto (README, ARCHITECTURE, ADRs, DESIGN, ROADMAP con el norte del producto, legales AR, cookies y rastreo según la plataforma (web, móvil, escritorio, CLI), SECURITY, LICENSE, .gitignore/.gitattributes/.editorconfig y, en repos públicos u open source, CONTRIBUTING, CODE_OF_CONDUCT, plantillas de issues y PRs y CHANGELOG) y verifica qué falta."
+description: "Use when el usuario pide armar o revisar el baseline de documentación de un repo, sitio o software, nuevo o existente: 'armá el baseline', 'revisá el baseline', 'qué le falta a este repo'. Redacta lo que falta a partir del repo (documentación base, legales y archivos de comunidad si es público) y corre un check que dice qué falta. No usar para crear o editar un único archivo suelto (por ejemplo, 'agregá un .gitignore')."
+version: "1.1.0"
 ---
 
 # repo-baseline
@@ -82,6 +83,8 @@ Las normas cambian; por ejemplo, la Res. SCI 424/2020 fue derogada en 2025. Ante
 3. Si no podés verificar, citá igual lo que dice la referencia, agregá en el documento `> Normativa verificada al <fecha de la referencia> — confirmar vigencia antes de publicar` e incluilo en la tabla final.
 
 ### 4. Redactar
+
+**Antes de escribir, mostrá el plan y pedí OK.** Listá en el chat los archivos nuevos que vas a crear, una línea por archivo, y las descargas de red que implican (el Code of Conduct se baja de `raw.githubusercontent.com`). Escribí recién cuando el usuario confirme; si saca archivos de la lista, no los crees. Los archivos que ya existen siguen el paso 5 (diff con OK). Si el usuario pidió solo revisar (por ejemplo "revisá el baseline"), no escribas nada: corré el check y mostrá la tabla.
 
 Reglas que importan, con su porqué:
 
@@ -676,7 +679,7 @@ import sys
 from pathlib import Path
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build",
-             ".next", ".nuxt", "vendor", ".terraform", "bin", "obj", ".wrangler", ".vercel",
+             ".next", ".nuxt", "vendor", ".terraform", "obj", ".wrangler", ".vercel",
              "coverage", ".cache", "target", "Pods", "graphify-out"}
 TEXT_EXT = {".md", ".txt", ".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".astro",
             ".html", ".php", ".py", ".json", ".yml", ".yaml", ".toml", ".cs", ".go", ".rb",
@@ -714,7 +717,7 @@ IDFA_SDKS = ["appsflyer", "react-native-adjust", "com.adjust.sdk", "adjust_sdk",
 CONSENT = re.compile(r"cookieconsent|cookie-consent|klaro|osano|cookiebot|onetrust|consent-manager"
                      r"|gtag\(\s*['\"]consent", re.I)
 TELEMETRY_OPTOUT = re.compile(r"DO_NOT_TRACK|no-telemetry|TELEMETRY_DISABLED|DISABLE_TELEMETRY"
-                              r"|telemetry\s*[:=]\s*false|opt_?out", re.I)
+                              r"|telemetry\s*[:=]\s*false|opt_?out\w*\s*[:=(]|--opt-?out", re.I)
 ATT_KEY = re.compile(r"NSUserTrackingUsageDescription")
 PRIVACY_TRACKING = re.compile(r"^#+ .*(cookies|rastreo|telemetr|tracking|seguimiento)", re.I | re.M)
 ARREPENTIMIENTO = re.compile(r"arrepentimiento", re.I)
@@ -723,10 +726,19 @@ OBSOLETE_NORMS = {"424/2020": "Res. SCI 424/2020 derogada por Disp. SSDCyLC 954/
                   "316/2018": "Res. 316/2018 derogada por Disp. SSDCyLC 954/2025"}
 
 
+def skip_dir(parent: Path, d: str) -> bool:
+    if d == ".github":
+        return False
+    # bin/ holds the code of many CLIs; it is only skipped when it is .NET build output (bin/Debug, bin/Release).
+    if d == "bin":
+        return (parent / d / "Debug").is_dir() or (parent / d / "Release").is_dir()
+    return d in SKIP_DIRS or d.startswith(".")
+
+
 def walk(repo: Path):
     count = 0
     for root, dirs, files in os.walk(repo):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".") or d in {".github"}]
+        dirs[:] = [d for d in dirs if not skip_dir(Path(root), d)]
         for f in files:
             yield Path(root) / f
             count += 1

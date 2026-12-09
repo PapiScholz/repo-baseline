@@ -3,6 +3,8 @@
 La skill le pide al agente que copie ese script "tal cual": si el bloque deja de compilar o de detectar,
 la skill entera falla en silencio. Run: python -m unittest discover tests
 """
+import calendar
+import datetime
 import json
 import os
 import re
@@ -10,9 +12,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def add_months(d: datetime.date, months: int) -> datetime.date:
+    y, m = divmod(d.month - 1 + months, 12)
+    y, m = d.year + y, m + 1
+    return d.replace(year=y, month=m, day=min(d.day, calendar.monthrange(y, m)[1]))
 
 
 def extract_script() -> str:
@@ -239,6 +248,64 @@ class TestCheckBaseline(unittest.TestCase):
         for item in ("COOKIES.md", "Consentimiento de cookies (UI)", "ATT (iOS)",
                      "Opt-out de telemetría", "PRIVACY.md § rastreo"):
             self.assertIn(s.get(item), ("no aplica", None), (item, s))
+
+    def test_cli_source_under_bin_is_scanned(self):
+        # bin/ es donde muchas CLIs (Node, Go, Ruby) tienen su codigo: no se puede saltear a ciegas.
+        repo = self.make_repo("bin_cli", {
+            "package.json": json.dumps({"name": "x", "bin": {"x": "bin/cli.js"}}),
+            "bin/cli.js": "const posthog = require('posthog-node')\n"})
+        report = self.run_check(repo, "--no-public")
+        self.assertIn("posthog", report["tracker_names"], report["tracker_names"])
+        self.assertEqual(self.states(report).get("Opt-out de telemetría"), "falta")
+
+    def test_dotnet_build_output_under_bin_is_skipped(self):
+        repo = self.make_repo("bin_dotnet", {
+            "App.csproj": "<Project />",
+            "bin/Debug/net8.0/App.deps.json": "{\"stripe\": \"1\", \"posthog\": \"1\"}"})
+        report = self.run_check(repo, "--no-public")
+        self.assertNotIn("payments", report["signals"], report["signals"])
+        self.assertEqual(report["tracker_names"], [])
+
+    def test_mention_of_optout_is_not_an_optout(self):
+        files = {"package.json": json.dumps({"name": "x", "dependencies": {"electron": "31", "posthog-node": "4"}})}
+        repo = self.make_repo("optout_prose", {**files, "main.js": "// TODO: agregar un opt_out mas adelante\n"})
+        self.assertEqual(self.states(self.run_check(repo, "--no-public")).get("Opt-out de telemetría"), "falta")
+        real = self.make_repo("optout_real", {**files, "main.js": "posthog.opt_out_capturing()\n"})
+        self.assertEqual(self.states(self.run_check(real, "--no-public")).get("Opt-out de telemetría"), "ok")
+        flag = self.make_repo("optout_flag", {**files, "main.js": "const optOut = process.argv.includes('--no-telemetry')\n"})
+        self.assertEqual(self.states(self.run_check(flag, "--no-public")).get("Opt-out de telemetría"), "ok")
+
+
+class TestSkillMetadata(unittest.TestCase):
+    TEXT = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+
+    def frontmatter(self) -> str:
+        m = re.match(r"---\n(.*?)\n---\n", self.TEXT, re.S)
+        self.assertTrue(m, "SKILL.md no empieza con frontmatter")
+        return m.group(1)
+
+    def test_description_states_when_to_use_it(self):
+        desc = re.search(r'^description:\s*"(.*)"$', self.frontmatter(), re.M).group(1)
+        self.assertTrue(desc.startswith("Use when"), desc[:60])
+        for phrase in ("baseline", "revis"):
+            self.assertIn(phrase, desc.lower())
+
+    def test_frontmatter_has_semver_version(self):
+        self.assertRegex(self.frontmatter(), r'(?m)^version:\s*"\d+\.\d+\.\d+"$')
+
+    def test_legal_reference_is_not_stale(self):
+        # La normativa AR vence: pasados 6 meses desde la ultima verificacion, hay que reverificar.
+        dates = re.findall(r"\*\*Última verificación: (\d{4}-\d{2}-\d{2})\.\*\*", self.TEXT)
+        self.assertEqual(len(dates), 1, dates)
+        self.assertIn(f"Estado al {dates[0]}", self.TEXT, "la tabla de normas y la fecha de verificacion divergen")
+        verified = datetime.date.fromisoformat(dates[0])
+        # Aviso, no falla: el vencimiento no es un error del codigo y no debe dejar el CI en rojo.
+        if datetime.date.today() > add_months(verified, 6):
+            warnings.warn(f"Apéndice A verificado el {dates[0]}: pasaron mas de 6 meses, reverificar las normas")
+
+    def test_add_months_clamps_end_of_month(self):
+        self.assertEqual(add_months(datetime.date(2026, 8, 31), 6), datetime.date(2027, 2, 28))
+        self.assertEqual(add_months(datetime.date(2026, 10, 8), 6), datetime.date(2027, 4, 8))
 
 
 class TestDrift(unittest.TestCase):

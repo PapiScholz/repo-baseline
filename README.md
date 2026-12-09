@@ -78,7 +78,7 @@ flowchart TD
 
    Si una señal ya responde algo, como `mercadopago` en las dependencias, lo ofrece preseleccionado.
 3. **Verifica la normativa vigente** antes de escribir legales. Los datos del titular que exige la ley y no le diste quedan marcados `TODO-LEGAL`.
-4. **Redacta para el proyecto.** Las decisiones no se inventan: el ADR 0001 sale de la evidencia del repo, y lo que propone sin confirmar queda marcado `(sugerido — confirmar)`.
+4. **Redacta para el proyecto**, después de mostrarte la lista de archivos a crear (y las descargas, como el texto del Code of Conduct) y esperar tu OK. Las decisiones no se inventan: el ADR 0001 sale de la evidencia del repo, y lo que propone sin confirmar queda marcado `(sugerido — confirmar)`.
 5. **Archivos existentes: diff, nunca sobrescribe.**
 6. **Verifica.** Corre el check otra vez, pasándole tus respuestas como flags para que no adivine.
 7. **Cierra con una tabla.** Cada archivo queda como `creado`, `actualizado`, `diff propuesto`, `pendiente` o `no aplica`, y abajo va la lista consolidada de `TODO-LEGAL`.
@@ -112,6 +112,8 @@ python -m unittest discover tests
 - La skill le pide al agente que copie `check_baseline.py` tal cual desde el Apéndice D. Si ese bloque se rompe, la skill falla en silencio. Por eso los tests lo extraen de `SKILL.md` y lo corren contra repos de prueba: vacío, con README casi vacío, completo y con stack Node. Se verificó metiendo un error de sintaxis en el bloque: todos los tests dieron rojo.
 - Otros casos: un repo con licencia MIT pide los archivos de comunidad y uno con `--no-public` no; `CHANGELOG.md` solo se pide si el repo publica versiones; `actions/checkout` no cuenta como señal de pagos, y `docs/ARCHITECTURE.md` cuenta como ARCHITECTURE.
 - Otro test verifica que `tools/drift.py` detecte una copia desviada.
+- Otros tests: la `description` de `SKILL.md` empieza con `Use when` y el frontmatter tiene `version`; el código en `bin/` se escanea (salvo la salida de build de .NET); una mención de `opt_out` en un comentario no cuenta como opt-out de telemetría.
+- Un test falla cuando pasan más de 6 meses desde la "Última verificación" del Apéndice A (normativa argentina): es el aviso para reverificar las normas con búsqueda web y actualizar la fecha.
 
 ## Licencia
 
